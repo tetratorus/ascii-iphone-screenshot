@@ -13,14 +13,35 @@ and recorded history in this checkout's `history/` directory.
 ```zsh
 aip() {
   local repo="$HOME/repo/ai/ascii-iphone-screenshot" # change to your checkout
-  if [[ "${1:-}" == "--uptime" ]]; then
-    shift
-    python3 "$repo/uptime.py" "$@"
-    return $?
-  fi
+  local pause_file="$repo/.paused"
+  case "${1:-}" in
+    --uptime)
+      shift
+      python3 "$repo/uptime.py" "$@"
+      return $?
+      ;;
+    pause)
+      (umask 077; : > "$pause_file")
+      echo "iPhone recording paused (run 'aip resume' to resume)."
+      return 0
+      ;;
+    resume|unpause)
+      rm -f "$pause_file"
+      echo "iPhone recording resumed."
+      return 0
+      ;;
+    status)
+      if [[ -f "$pause_file" ]]; then
+        echo "iPhone recording is paused (run 'aip resume' to resume)."
+      else
+        echo "iPhone recording is active (run 'aip pause' to pause)."
+      fi
+      return 0
+      ;;
+  esac
   local args=(--play --fit --history "$repo/history")
   if (( $# > 2 )); then
-    printf 'Usage: aip [from [to]] | aip --uptime [from [to]] [--once|--json|--watch]\n' >&2
+    printf 'Usage: aip [from [to]] | aip --uptime [from [to]] [--once|--json|--watch] | aip pause|resume|status\n' >&2
     return 2
   fi
   if (( $# >= 1 )); then
@@ -50,6 +71,9 @@ each frame's proportions as the phone changes between portrait and landscape.
 ```sh
 aip 5m
 aip 14:00 14:30
+aip pause
+aip resume
+aip status
 aip --uptime
 aip --uptime 24h
 aip --uptime --once

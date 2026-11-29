@@ -18,7 +18,8 @@ DIR="$(cd "$(dirname "$0")" && pwd)"
 BIN_DIR="$DIR/bin"
 ASCII="$BIN_DIR/ascii-screen"
 FRAMES="$BIN_DIR/phoneframes"
-DEVICE="${IPHONE_DEVICE:-E4AF0765-388E-5F38-BA32-50727F5FB2CA}"
+DEVICE="${IPHONE_DEVICE:-auto}"
+PAUSE_FILE="$DIR/.paused"
 PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
 LOG="$HOME/Library/Logs/ascii-iphone-screen.log"
 DOMAIN="gui/$(id -u)"
@@ -47,7 +48,7 @@ chmod 700 "$DIR/history"
 xml() { local s=${1//&/&amp;}; s=${s//</&lt;}; printf '%s' "${s//>/&gt;}"; }
 # ascii-screen runs the frame command through sh, so quote each word for it.
 quote() { printf "'%s'" "${1//\'/\'\\\'\'}"; }
-COMMAND="$(quote "$FRAMES") $(quote "$DEVICE") --interval 1 --scale 0.5"
+COMMAND="$(quote "$FRAMES") $(quote "$DEVICE") --interval 1 --scale 0.5 --pause-file $(quote "$PAUSE_FILE")"
 # Frames and history contain whatever was on the phone's screen: owner-only.
 chmod -R go-rwx "$DIR/history" "$DIR/screen.txt" 2>/dev/null || true
 

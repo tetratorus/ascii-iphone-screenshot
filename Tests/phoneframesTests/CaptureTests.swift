@@ -49,4 +49,17 @@ final class CaptureTests: XCTestCase {
     XCTAssertEqual(frame.count, 4 + 5 * 3 * 4)
     XCTAssertEqual(Array(frame.suffix(5 * 3 * 4).prefix(3)), [0, 255, 0])
   }
+
+  func testPauseFileControlsManualPause() throws {
+    XCTAssertFalse(Capture.isPaused(pauseFile: nil))
+    XCTAssertFalse(Capture.isPaused(pauseFile: ""))
+    let path = FileManager.default.temporaryDirectory
+      .appendingPathComponent("phoneframes-pause-\(UUID().uuidString)").path
+    defer { try? FileManager.default.removeItem(atPath: path) }
+    XCTAssertFalse(Capture.isPaused(pauseFile: path))
+    FileManager.default.createFile(atPath: path, contents: Data())
+    XCTAssertTrue(Capture.isPaused(pauseFile: path))
+    try FileManager.default.removeItem(atPath: path)
+    XCTAssertFalse(Capture.isPaused(pauseFile: path))
+  }
 }

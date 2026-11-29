@@ -9,16 +9,23 @@ final class Capture {
   private let device: String
   private let interval: Double
   private let scale: Double
+  private let pauseFile: String?
   private var phone: Phone?
   private var controller: FrameReceiver?
   private var sharedAt: Double = 0
   private var lastState = ""
   private var pausedPolls = 0
 
-  init(device: String, interval: Double, scale: Double = 1) {
+  init(device: String, interval: Double, scale: Double = 1, pauseFile: String? = nil) {
     self.device = device
     self.interval = interval
     self.scale = scale
+    self.pauseFile = pauseFile
+  }
+
+  static func isPaused(pauseFile: String?) -> Bool {
+    guard let pauseFile, !pauseFile.isEmpty else { return false }
+    return FileManager.default.fileExists(atPath: pauseFile)
   }
 
   /// Unknown state is treated as idle.
@@ -71,7 +78,10 @@ final class Capture {
 
   private func connection() throws -> Phone {
     if let phone { return phone }
-    let matches = try PhoneInfo.discover().filter { $0.id == device || $0.udid == device || $0.name == device }
+    let discovered = try PhoneInfo.discover()
+    let matches = device.isEmpty || device == "auto"
+      ? discovered
+      : discovered.filter { $0.id == device || $0.udid == device || $0.name == device }
     guard matches.count == 1 else {
       throw PhoneError("Expected one paired iPhone matching \(device), found \(matches.count)")
     }
@@ -83,6 +93,14 @@ final class Capture {
   func run() -> Never {
     var failures = 0
     while true {
+      if Self.isPaused(pauseFile: pauseFile) {
+        phone = nil
+        failures = 0
+        pausedPolls = 0
+        state("paused by user (run 'aip resume' to resume)")
+        Thread.sleep(forTimeInterval: max(1, min(interval, 2)))
+        continue
+      }
       let start = ProcessInfo.processInfo.systemUptime
       var delay = interval
       autoreleasepool {
