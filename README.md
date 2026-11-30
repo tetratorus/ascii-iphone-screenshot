@@ -43,19 +43,22 @@ aip() {
       fi
       return 0
       ;;
+    -h|--help)
+      printf 'Usage: aip [from [to]] [ascii-screen options...]\n       aip --uptime [from [to]] [--once|--json|--watch]\n       aip pause|resume|override|status\n\n'
+      "$repo/bin/ascii-screen" --help
+      return $?
+      ;;
   esac
   local args=(--play --fit --history "$repo/history")
-  if (( $# > 2 )); then
-    printf 'Usage: aip [from [to]] | aip --uptime [from [to]] [--once|--json|--watch] | aip pause|resume|override|status\n' >&2
-    return 2
-  fi
-  if (( $# >= 1 )); then
+  if (( $# >= 1 )) && [[ "$1" != -* ]]; then
     args+=(--from "$1")
+    shift
+    if (( $# >= 1 )) && [[ "$1" != -* ]]; then
+      args+=(--to "$1")
+      shift
+    fi
   fi
-  if (( $# == 2 )); then
-    args+=(--to "$2")
-  fi
-  "$repo/bin/ascii-screen" "${args[@]}"
+  "$repo/bin/ascii-screen" "${args[@]}" "$@"
 }
 ```
 
