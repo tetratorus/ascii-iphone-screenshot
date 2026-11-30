@@ -12,6 +12,7 @@ final class Capture {
   private let pauseFile: String?
   private var phone: Phone?
   private var controller: FrameReceiver?
+  private var peerListener: Peer.Listener?
   private var sharedAt: Double = 0
   private var lastState = ""
   private var pausedPolls = 0
@@ -87,7 +88,17 @@ final class Capture {
     }
     let connected = Phone(matches[0])
     phone = connected
+    if peerListener == nil, let pauseFile, !pauseFile.isEmpty {
+      peerListener = Peer.Listener(udid: connected.info.udid, pauseFile: pauseFile)
+    }
     return connected
+  }
+
+  /// Gracefully stops any other Mac's display stream and pauses other Macs' recorders.
+  func overridePeers() throws -> Int {
+    let phone = try connection()
+    try? phone.stopDisplayStreams()
+    return Peer.pauseOthers(udid: phone.info.udid)
   }
 
   func run() -> Never {

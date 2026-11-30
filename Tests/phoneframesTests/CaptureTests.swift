@@ -62,4 +62,14 @@ final class CaptureTests: XCTestCase {
     try FileManager.default.removeItem(atPath: path)
     XCTAssertFalse(Capture.isPaused(pauseFile: path))
   }
+
+  func testPeerSignAndVerify() {
+    let udid = "00008130-001234567890001E"
+    let ts: Int64 = 1_700_000_000
+    let line = "pause \(ts) \(Peer.sign(udid: udid, timestamp: ts))\n"
+    XCTAssertTrue(Peer.verify(line, udid: udid, now: ts + 10))
+    XCTAssertFalse(Peer.verify(line, udid: "other-udid", now: ts))
+    XCTAssertFalse(Peer.verify(line, udid: udid, now: ts + 120))
+    XCTAssertFalse(Peer.verify("pause \(ts) deadbeef", udid: udid, now: ts))
+  }
 }

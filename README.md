@@ -30,6 +30,11 @@ aip() {
       echo "iPhone recording resumed."
       return 0
       ;;
+    override)
+      "$repo/bin/phoneframes" "${IPHONE_DEVICE:-auto}" --override || return $?
+      rm -f "$pause_file"
+      return 0
+      ;;
     status)
       if [[ -f "$pause_file" ]]; then
         echo "iPhone recording is paused (run 'aip resume' to resume)."
@@ -41,7 +46,7 @@ aip() {
   esac
   local args=(--play --fit --history "$repo/history")
   if (( $# > 2 )); then
-    printf 'Usage: aip [from [to]] | aip --uptime [from [to]] [--once|--json|--watch] | aip pause|resume|status\n' >&2
+    printf 'Usage: aip [from [to]] | aip --uptime [from [to]] [--once|--json|--watch] | aip pause|resume|override|status\n' >&2
     return 2
   fi
   if (( $# >= 1 )); then
@@ -73,6 +78,7 @@ aip 5m
 aip 14:00 14:30
 aip pause
 aip resume
+aip override
 aip status
 aip --uptime
 aip --uptime 24h
