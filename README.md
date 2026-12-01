@@ -14,6 +14,7 @@ and recorded history in this checkout's `history/` directory.
 aip() {
   local repo="$HOME/repo/ai/ascii-iphone-screenshot" # change to your checkout
   local pause_file="$repo/.paused"
+  local shared_pause="$HOME/.cache/lightpinky/run/paused"
   case "${1:-}" in
     --uptime)
       shift
@@ -21,25 +22,25 @@ aip() {
       return $?
       ;;
     pause)
-      (umask 077; : > "$pause_file")
-      echo "iPhone recording paused (run 'aip resume' to resume)."
+      (umask 077; mkdir -p "$(dirname "$shared_pause")"; : > "$pause_file"; : > "$shared_pause")
+      echo "iPhone capture, mirroring and control paused on this Mac (run 'aip resume' to resume)."
       return 0
       ;;
     resume|unpause)
-      rm -f "$pause_file"
-      echo "iPhone recording resumed."
+      rm -f "$pause_file" "$shared_pause"
+      echo "iPhone capture resumed."
       return 0
       ;;
     override)
       "$repo/bin/phoneframes" "${IPHONE_DEVICE:-auto}" --override || return $?
-      rm -f "$pause_file"
+      rm -f "$pause_file" "$shared_pause"
       return 0
       ;;
     status)
-      if [[ -f "$pause_file" ]]; then
-        echo "iPhone recording is paused (run 'aip resume' to resume)."
+      if [[ -f "$pause_file" || -f "$shared_pause" ]]; then
+        echo "iPhone capture is paused on this Mac (run 'aip resume' to resume)."
       else
-        echo "iPhone recording is active (run 'aip pause' to pause)."
+        echo "iPhone capture is active (run 'aip pause' to pause)."
       fi
       return 0
       ;;

@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import LightpinkyCore
 import Network
 
 /// Lightweight local-network pause signaling between Macs tracking the same iPhone.
@@ -61,6 +62,7 @@ enum Peer {
             conn.cancel()
             return
           }
+          PhonePause.pause()
           FileManager.default.createFile(atPath: pauseFile, contents: Data(),
                                          attributes: [.posixPermissions: 0o600])
           conn.send(content: Data("ok\n".utf8), completion: .contentProcessed { _ in conn.cancel() })

@@ -51,16 +51,21 @@ final class CaptureTests: XCTestCase {
   }
 
   func testPauseFileControlsManualPause() throws {
-    XCTAssertFalse(Capture.isPaused(pauseFile: nil))
-    XCTAssertFalse(Capture.isPaused(pauseFile: ""))
+    let shared = FileManager.default.temporaryDirectory
+      .appendingPathComponent("phoneframes-shared-pause-\(UUID().uuidString)").path
+    defer { try? FileManager.default.removeItem(atPath: shared) }
+    XCTAssertFalse(Capture.isPaused(pauseFile: nil, sharedPausePath: shared))
+    XCTAssertFalse(Capture.isPaused(pauseFile: "", sharedPausePath: shared))
     let path = FileManager.default.temporaryDirectory
       .appendingPathComponent("phoneframes-pause-\(UUID().uuidString)").path
     defer { try? FileManager.default.removeItem(atPath: path) }
-    XCTAssertFalse(Capture.isPaused(pauseFile: path))
+    XCTAssertFalse(Capture.isPaused(pauseFile: path, sharedPausePath: shared))
     FileManager.default.createFile(atPath: path, contents: Data())
-    XCTAssertTrue(Capture.isPaused(pauseFile: path))
+    XCTAssertTrue(Capture.isPaused(pauseFile: path, sharedPausePath: shared))
     try FileManager.default.removeItem(atPath: path)
-    XCTAssertFalse(Capture.isPaused(pauseFile: path))
+    XCTAssertFalse(Capture.isPaused(pauseFile: path, sharedPausePath: shared))
+    FileManager.default.createFile(atPath: shared, contents: Data())
+    XCTAssertTrue(Capture.isPaused(pauseFile: path, sharedPausePath: shared))
   }
 
   func testPeerSignAndVerify() {

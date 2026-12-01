@@ -24,7 +24,8 @@ final class Capture {
     self.pauseFile = pauseFile
   }
 
-  static func isPaused(pauseFile: String?) -> Bool {
+  static func isPaused(pauseFile: String?, sharedPausePath: String = PhonePause.defaultPath) -> Bool {
+    if PhonePause.isPaused(at: sharedPausePath) { return true }
     guard let pauseFile, !pauseFile.isEmpty else { return false }
     return FileManager.default.fileExists(atPath: pauseFile)
   }
@@ -94,10 +95,12 @@ final class Capture {
     return connected
   }
 
-  /// Gracefully stops any other Mac's display stream and pauses other Macs' recorders.
+  /// Gracefully stops any other Mac's display stream and pauses all phone activity on other Macs.
   func overridePeers() throws -> Int {
     let phone = try connection()
     try? phone.stopDisplayStreams()
+    PhonePause.resume()
+    if let pauseFile, !pauseFile.isEmpty { try? FileManager.default.removeItem(atPath: pauseFile) }
     return Peer.pauseOthers(udid: phone.info.udid)
   }
 
