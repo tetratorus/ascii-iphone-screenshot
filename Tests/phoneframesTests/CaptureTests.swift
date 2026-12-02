@@ -77,4 +77,22 @@ final class CaptureTests: XCTestCase {
     XCTAssertFalse(Peer.verify(line, udid: udid, now: ts + 120))
     XCTAssertFalse(Peer.verify("pause \(ts) deadbeef", udid: udid, now: ts))
   }
+
+  func testReleaseWaitsForEveryLiveSession() throws {
+    let path = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
+    let held = open(path, O_CREAT | O_RDWR, 0o600)
+    XCTAssertGreaterThanOrEqual(held, 0)
+    defer { close(held); unlink(path) }
+    XCTAssertEqual(flock(held, LOCK_SH), 0)
+    XCTAssertThrowsError(try Peer.waitForRelease(paths: [path + ".missing", path], timeout: 0.02))
+    XCTAssertEqual(flock(held, LOCK_UN), 0)
+    XCTAssertNoThrow(try Peer.waitForRelease(paths: [path], timeout: 0))
+  }
+
+  func testReconfirmationKeepsInstanceNameAsOneDNSLabel() {
+    let label = "phone-mac.local"
+    let expected = "\u{0f}phone-mac.local\u{04}_aip\u{04}_tcp\u{05}local\0"
+    XCTAssertEqual(Peer.ptrData(name: label), Data(expected.utf8))
+    XCTAssertNil(Peer.ptrData(name: String(repeating: "a", count: 64)))
+  }
 }

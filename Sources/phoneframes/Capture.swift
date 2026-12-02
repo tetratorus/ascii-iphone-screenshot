@@ -13,6 +13,7 @@ final class Capture {
   private var phone: Phone?
   private var controller: FrameReceiver?
   private var peerListener: Peer.Listener?
+  private var ownerFD: Int32 = -1
   private var sharedAt: Double = 0
   private var lastState = ""
   private var pausedPolls = 0
@@ -78,8 +79,7 @@ final class Capture {
     FileHandle.standardError.write(Data("iPhone: \(message)\n".utf8))
   }
 
-  private func connection() throws -> Phone {
-    if let phone { return phone }
+  private func selectDevice() throws -> PhoneInfo {
     let discovered = try PhoneInfo.discover()
     let matches = device.isEmpty || device == "auto"
       ? discovered
@@ -87,33 +87,84 @@ final class Capture {
     guard matches.count == 1 else {
       throw PhoneError("Expected one paired iPhone matching \(device), found \(matches.count)")
     }
-    let connected = Phone(matches[0])
-    phone = connected
-    if peerListener == nil, let pauseFile, !pauseFile.isEmpty {
-      peerListener = Peer.Listener(udid: connected.info.udid, pauseFile: pauseFile)
-    }
-    return connected
+    return matches[0]
   }
 
-  /// Gracefully stops any other Mac's display stream and pauses all phone activity on other Macs.
-  func overridePeers() throws -> Int {
-    let phone = try connection()
-    try? phone.stopDisplayStreams()
-    PhonePause.resume()
-    if let pauseFile, !pauseFile.isEmpty { try? FileManager.default.removeItem(atPath: pauseFile) }
-    return Peer.pauseOthers(udid: phone.info.udid)
+  private func connection() throws -> Phone {
+    if let phone { return phone }
+    let result = Phone(try selectDevice())
+    phone = result
+    return result
+  }
+
+  func claim(takeover: Bool) throws -> Int {
+    let info = try selectDevice()
+    return try Peer.withTransition {
+      let count = try Peer.checkOthers(udid: info.udid, takeover: takeover)
+      if let pauseFile, FileManager.default.fileExists(atPath: pauseFile) {
+        try FileManager.default.removeItem(atPath: pauseFile)
+      }
+      PhonePause.resume()
+      guard !Self.isPaused(pauseFile: pauseFile) else { throw PhoneError("Cannot clear local pause") }
+      return count
+    }
+  }
+
+  func pauseLocal() throws {
+    try Peer.withTransition(wait: true) {
+      try Peer.release(pauseFile: pauseFile)
+    }
   }
 
   func run() -> Never {
     var failures = 0
+    var nextPeerCheck = 0.0
     while true {
       if Self.isPaused(pauseFile: pauseFile) {
         phone = nil
+        controller = nil
+        sharedAt = 0
+        peerListener?.stop()
+        peerListener = nil
+        if ownerFD >= 0 { close(ownerFD); ownerFD = -1 }
         failures = 0
         pausedPolls = 0
         state("paused by user (run 'aip resume' to resume)")
-        Thread.sleep(forTimeInterval: max(1, min(interval, 2)))
+        Thread.sleep(forTimeInterval: 0.2)
         continue
+      }
+      if let pauseFile, peerListener == nil {
+        guard let info = try? selectDevice(),
+              let listener = Peer.Listener(udid: info.udid, pauseFile: pauseFile) else {
+          Thread.sleep(forTimeInterval: 2)
+          continue
+        }
+        peerListener = listener
+      }
+      if pauseFile != nil && ownerFD < 0 {
+        do {
+          let info = try selectDevice()
+          _ = try Peer.checkOthers(udid: info.udid, takeover: false)
+          if Self.isPaused(pauseFile: pauseFile) { continue }
+          nextPeerCheck = ProcessInfo.processInfo.systemUptime + 30
+        } catch {
+          PhonePause.pause()
+          state("ownership check: \(error.localizedDescription)")
+          continue
+        }
+        // The kernel releases this on exit, including a recorder crash.
+        let fd = open(PhonePause.defaultPath + ".owner", O_CREAT | O_RDWR | O_CLOEXEC, 0o600)
+        guard fd >= 0, flock(fd, LOCK_EX | LOCK_NB) == 0 else {
+          if fd >= 0 { close(fd) }
+          Thread.sleep(forTimeInterval: 1)
+          continue
+        }
+        ownerFD = fd
+      }
+      if ownerFD >= 0 && ProcessInfo.processInfo.systemUptime >= nextPeerCheck {
+        nextPeerCheck = ProcessInfo.processInfo.systemUptime + 30
+        do { _ = try Peer.checkOthers(udid: try selectDevice().udid, takeover: false) }
+        catch { PhonePause.pause(); state("ownership check: \(error.localizedDescription)"); continue }
       }
       let start = ProcessInfo.processInfo.systemUptime
       var delay = interval
@@ -155,8 +206,13 @@ final class Capture {
           state("\(phase) unavailable: \(error.localizedDescription.trimmingCharacters(in: .whitespacesAndNewlines))")
         }
       }
-      Thread.sleep(forTimeInterval: Self.pollDelay(interval: delay,
-        elapsed: ProcessInfo.processInfo.systemUptime - start, failures: failures))
+      let deadline = ProcessInfo.processInfo.systemUptime + Self.pollDelay(interval: delay,
+        elapsed: ProcessInfo.processInfo.systemUptime - start, failures: failures)
+      while !Self.isPaused(pauseFile: pauseFile) {
+        let remaining = deadline - ProcessInfo.processInfo.systemUptime
+        if remaining <= 0 { break }
+        Thread.sleep(forTimeInterval: min(0.2, remaining))
+      }
     }
   }
 }

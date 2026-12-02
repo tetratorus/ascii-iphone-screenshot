@@ -22,19 +22,16 @@ aip() {
       return $?
       ;;
     pause)
-      (umask 077; mkdir -p "$(dirname "$shared_pause")"; : > "$pause_file"; : > "$shared_pause")
-      echo "iPhone capture, mirroring and control paused on this Mac (run 'aip resume' to resume)."
-      return 0
+      "$repo/bin/phoneframes" "${IPHONE_DEVICE:-auto}" --pause-file "$pause_file" --pause
+      return $?
       ;;
     resume|unpause)
-      rm -f "$pause_file" "$shared_pause"
-      echo "iPhone capture resumed."
-      return 0
+      "$repo/bin/phoneframes" "${IPHONE_DEVICE:-auto}" --pause-file "$pause_file" --resume
+      return $?
       ;;
     override)
-      "$repo/bin/phoneframes" "${IPHONE_DEVICE:-auto}" --override || return $?
-      rm -f "$pause_file" "$shared_pause"
-      return 0
+      "$repo/bin/phoneframes" "${IPHONE_DEVICE:-auto}" --pause-file "$pause_file" --override
+      return $?
       ;;
     status)
       if [[ -f "$pause_file" || -f "$shared_pause" ]]; then
@@ -68,6 +65,19 @@ Reload the configuration, or open a new terminal:
 ```sh
 source ~/.zshrc
 ```
+
+`pause` stops advertising ownership and waits for this Mac's recorder and
+controller sessions to close. If teardown times out it reports failure rather
+than claiming the phone is free. It does not unpair the phone or reset macOS.
+`resume` checks recorders for the same phone
+on the local network and refuses if any is active or does not answer.
+`override` requests a handoff: discovered peers must acknowledge pause before
+this Mac resumes. An unreachable advertisement is reconfirmed with Bonjour
+and checked again; a peer that still advertises but cannot confirm release
+continues to block the claim. Install the updated recorder, PhoneMirror,
+lightpinky controller and shortcut on each Mac.
+Bonjour discovery is local-network coordination, not a lock across isolated
+networks or machines that cannot see one another.
 
 The command is lowercase `aip`. For Mac screen history, see the
 [`ap` setup in ASCII Screen](https://github.com/tetratorus/ascii-screenshot#set-up-the-ap-shortcut).
